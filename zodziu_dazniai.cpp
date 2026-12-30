@@ -173,6 +173,7 @@ int main() {
 
     const string inputFileName = "tekstas.txt";
     const string outputFileName = "zodziu_dazniai.txt";
+    const string crossReferenceFileName = "cross-reference.txt";
 
     ifstream input(inputFileName, ios::binary);
 
@@ -226,6 +227,7 @@ int main() {
              return a.first < b.first;
          });
 
+    // 1 punktas: pasikartojanciu zodziu dazniu failas.
     ofstream output(outputFileName, ios::binary);
 
     if (!output) {
@@ -245,7 +247,81 @@ int main() {
     output.close();
 
     if (!output) {
-        cerr << "Įvyko klaida įrašant rezultatus.\n";
+        cerr << "Įvyko klaida įrašant rezultatus į failą "
+             << outputFileName << ".\n";
+        return 1;
+    }
+
+    // 2 punktas: kiekvieno pasikartojancio zodzio eiluciu numeriai.
+    // Eilute laikoma fizine teksto eilute faile tekstas.txt.
+    map<string, vector<int>> crossReference;
+    ifstream lineInput(inputFileName, ios::binary);
+
+    if (!lineInput) {
+        cerr << "Nepavyko dar karta atidaryti failo: "
+             << inputFileName << '\n';
+        return 1;
+    }
+
+    string line;
+    int lineNumber = 0;
+
+    while (getline(lineInput, line)) {
+        ++lineNumber;
+
+        // Suskaiciuojame zodzius tik dabartineje eiluteje.
+        // Map'e kiekvienas zodis yra tik viena karta, todel net jei
+        // eiluteje zodis kartojasi kelis kartus, jos numeris bus irasytas
+        // tik viena karta.
+        map<string, WordInfo> lineWordCounts = countWords(line);
+
+        for (const auto& entry : lineWordCounts) {
+            crossReference[entry.first].push_back(lineNumber);
+        }
+    }
+
+    lineInput.close();
+
+    ofstream crossReferenceOutput(crossReferenceFileName, ios::binary);
+
+    if (!crossReferenceOutput) {
+        cerr << "Nepavyko sukurti failo: "
+             << crossReferenceFileName << '\n';
+        return 1;
+    }
+
+    crossReferenceOutput
+        << "KRYŽMINĖ NUORODŲ LENTELĖ (PASIKARTOJANTYS ŽODŽIAI)\n";
+    crossReferenceOutput << "Žodis | Pasikartojimų skaičius | Eilutės\n";
+    crossReferenceOutput << "--------------------------------------------------\n";
+
+    // Naudojame bendra zodziu dazniu lentele, kad i faila patektu
+    // tik tie zodziai, kurie visame tekste pasikartojo daugiau nei karta.
+    // crossReference yra map, todel zodziai pateikiami abeceles tvarka.
+    for (const auto& entry : crossReference) {
+        auto wordInfo = wordCounts.find(entry.first);
+
+        if (wordInfo != wordCounts.end() && wordInfo->second.count > 1) {
+            crossReferenceOutput << wordInfo->second.displayForm << " | "
+                                 << wordInfo->second.count << " | ";
+
+            for (size_t i = 0; i < entry.second.size(); ++i) {
+                if (i > 0) {
+                    crossReferenceOutput << ", ";
+                }
+
+                crossReferenceOutput << entry.second[i];
+            }
+
+            crossReferenceOutput << '\n';
+        }
+    }
+
+    crossReferenceOutput.close();
+
+    if (!crossReferenceOutput) {
+        cerr << "Įvyko klaida įrašant rezultatus į failą "
+             << crossReferenceFileName << ".\n";
         return 1;
     }
 
@@ -255,6 +331,8 @@ int main() {
          << repeatedWords << '\n';
     cout << "Pasikartojančių žodžių sąrašas išsaugotas faile: "
          << outputFileName << '\n';
+    cout << "Kryžminė nuorodų lentelė išsaugota faile: "
+         << crossReferenceFileName << '\n';
 
     return 0;
 }
