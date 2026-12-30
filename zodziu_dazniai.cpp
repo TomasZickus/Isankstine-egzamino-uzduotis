@@ -2,9 +2,21 @@
 #include <fstream>
 #include <string>
 #include <map>
+#include <vector>
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace std;
+
+struct WordInfo {
+    int count = 0;
+    string displayForm;
+};
 
 // Nuskaito viena UTF-8 simboli ir grazina jo Unicode koda.
 uint32_t readCodePoint(const string& text, size_t& position) {
@@ -77,14 +89,12 @@ bool isDigit(uint32_t c) {
 uint32_t toLower(uint32_t c) {
     if (c >= 'A' && c <= 'Z') return c + 32;
 
-    // Lotyniskos-1 didziosios raides.
     if ((c >= 0x00C0 && c <= 0x00D6) ||
         (c >= 0x00D8 && c <= 0x00DE)) {
         return c + 32;
     }
 
-    // Lietuviskos didziosios raides, kuriu atitikmenys nera
-    // pilnai padengiami vien ASCII konvertavimu.
+    // Lietuviskos didziosios raides.
     switch (c) {
         case 0x0104: return 0x0105; // Ą -> ą
         case 0x010C: return 0x010D; // Č -> č
@@ -111,16 +121,25 @@ string normalizeWord(const string& word) {
     return result;
 }
 
-map<string, int> countWords(const string& text) {
-    map<string, int> wordCounts;
+map<string, WordInfo> countWords(const string& text) {
+    map<string, WordInfo> wordCounts;
     string word;
     bool containsLetter = false;
 
     auto saveWord = [&]() {
         // Vien tik skaiciai (pvz., metai) nelaikomi zodziais.
         if (!word.empty() && containsLetter) {
-            ++wordCounts[normalizeWord(word)];
+            string key = normalizeWord(word);
+            WordInfo& info = wordCounts[key];
+
+            if (info.count == 0) {
+                // Issaugoma pirmojo aptikto zodzio rasymo forma.
+                info.displayForm = word;
+            }
+
+            ++info.count;
         }
+
         word.clear();
         containsLetter = false;
     };
@@ -145,6 +164,13 @@ map<string, int> countWords(const string& text) {
 }
 
 int main() {
+#ifdef _WIN32
+    // Nustatome UTF-8 koduote, kad Windows terminale lietuviskos raides
+    // butu atvaizduojamos teisingai.
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+#endif
+
     const string inputFileName = "tekstas.txt";
     const string outputFileName = "zodziu_dazniai.txt";
 
@@ -160,11 +186,45 @@ int main() {
     input.close();
 
     if (text.empty()) {
-        cerr << "Failas " << inputFileName << " yra tuscias.\n";
+        cerr << "Failas " << inputFileName << " yra tuščias.\n";
         return 1;
     }
 
-    map<string, int> wordCounts = countWords(text);
+    map<string, WordInfo> wordCounts = countWords(text);
+
+    // Isvedame visus skirtingus zodzius i terminala abeceles tvarka.
+    cout << "\nVISI SKIRTINGI ŽODŽIAI IR JŲ PASIKARTOJIMAI\n";
+    cout << "Žodis | Kiekis\n";
+    cout << "------------------------------\n";
+
+    int repeatedWords = 0;
+
+    for (const auto& entry : wordCounts) {
+        cout << entry.second.displayForm << " | "
+             << entry.second.count << '\n';
+
+        if (entry.second.count > 1) {
+            ++repeatedWords;
+        }
+    }
+
+    // Pasikartojancius zodzius rikiuojame pagal dazni mazejimo tvarka.
+    // Jei daznis vienodas, zodzius rikiuojame abeceles tvarka.
+    vector<pair<string, WordInfo>> repeated;
+
+    for (const auto& entry : wordCounts) {
+        if (entry.second.count > 1) {
+            repeated.push_back(entry);
+        }
+    }
+
+    sort(repeated.begin(), repeated.end(),
+         [](const auto& a, const auto& b) {
+             if (a.second.count != b.second.count) {
+                 return a.second.count > b.second.count;
+             }
+             return a.first < b.first;
+         });
 
     ofstream output(outputFileName, ios::binary);
 
@@ -173,31 +233,28 @@ int main() {
         return 1;
     }
 
-    output << "PASIKARTOJANCIU ZODZIU DAZNIAI\n";
-    output << "Zodis | Pasikartojimu skaicius\n";
-    output << "-----------------------------\n";
+    output << "PASIKARTOJANTYS ŽODŽIAI (NUO DAŽNIAUSIO IKI REČIAUSIO)\n";
+    output << "Žodis | Pasikartojimų skaičius\n";
+    output << "--------------------------------\n";
 
-    int repeatedWords = 0;
-
-    for (const auto& entry : wordCounts) {
-        if (entry.second > 1) {
-            output << entry.first << " | " << entry.second << '\n';
-            ++repeatedWords;
-        }
+    for (const auto& entry : repeated) {
+        output << entry.second.displayForm << " | "
+               << entry.second.count << '\n';
     }
 
     output.close();
 
     if (!output) {
-        cerr << "Ivyko klaida irasant rezultatus.\n";
+        cerr << "Įvyko klaida įrašant rezultatus.\n";
         return 1;
     }
 
-    cout << "Zodziu analize baigta.\n";
-    cout << "Is viso skirtingu zodziu: " << wordCounts.size() << '\n';
-    cout << "Daugiau nei viena karta pasikartojanciu zodziu: "
+    cout << "\nŽodžių analizė baigta.\n";
+    cout << "Iš viso skirtingų žodžių: " << wordCounts.size() << '\n';
+    cout << "Daugiau nei vieną kartą pasikartojančių žodžių: "
          << repeatedWords << '\n';
-    cout << "Rezultatai issaugoti faile: " << outputFileName << '\n';
+    cout << "Pasikartojančių žodžių sąrašas išsaugotas faile: "
+         << outputFileName << '\n';
 
     return 0;
 }
