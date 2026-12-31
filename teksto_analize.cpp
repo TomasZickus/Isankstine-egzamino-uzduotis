@@ -1,3 +1,4 @@
+
 #include <iostream>
 #include <fstream>
 #include <string>
@@ -6,6 +7,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
+#include <set>
+#include <cctype>
+#include <sstream>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -161,6 +165,223 @@ map<string, WordInfo> countWords(const string& text) {
 
     saveWord();
     return wordCounts;
+}
+
+// 3 punktas: TLD (aukščiausio lygio domenų galūnių) sąrašo įkėlimas.
+set<string> loadTLDs(const string& fileName) {
+    set<string> tlds;
+    ifstream input(fileName);
+
+    if (!input) {
+        cerr << "Nepavyko atidaryti TLD failo: "
+             << fileName << '\n';
+        return tlds;
+    }
+
+    string line;
+
+    while (getline(input, line)) {
+        // Praleidžiame informacines eilutes, prasidedančias #.
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+
+        // Pašaliname Windows eilutės pabaigos simbolį.
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
+        // TLD galūnes saugome didžiosiomis raidėmis.
+        transform(line.begin(), line.end(), line.begin(),
+                  [](unsigned char c) {
+                      return static_cast<char>(toupper(c));
+                  });
+
+        if (!line.empty()) {
+            tlds.insert(line);
+        }
+    }
+
+    return tlds;
+}
+
+// Patikrina, ar domeno vardas turi tinkamą struktūrą
+// ir ar jo galūnė yra pateiktame TLD sąraše.
+bool isValidDomain(const string& host, const set<string>& tlds) {
+    if (host.empty()) {
+        return false;
+    }
+
+    // Šioje programos versijoje nepalaikome prievadų
+    // ir prisijungimo duomenų domeno dalyje.
+    if (host.find(':') != string::npos ||
+        host.find('@') != string::npos) {
+        return false;
+    }
+
+    string domain = host;
+
+    // Pašaliname galimą tašką domeno pabaigoje.
+    if (!domain.empty() && domain.back() == '.') {
+        domain.pop_back();
+    }
+
+    vector<string> labels;
+    string label;
+    stringstream ss(domain);
+
+    while (getline(ss, label, '.')) {
+        if (label.empty()) {
+            return false;
+        }
+
+        // Domeno dalis negali prasidėti ar baigtis brūkšneliu.
+        if (label.front() == '-' || label.back() == '-') {
+            return false;
+        }
+
+        // Leidžiamos tik raidės, skaitmenys ir brūkšneliai.
+        for (unsigned char c : label) {
+            if (!isalnum(c) && c != '-') {
+                return false;
+            }
+        }
+
+        labels.push_back(label);
+    }
+
+    // Reikalaujame bent dviejų domeno dalių, pvz., vu.lt.
+    if (labels.size() < 2) {
+        return false;
+    }
+
+    string tld = labels.back();
+
+    transform(tld.begin(), tld.end(), tld.begin(),
+              [](unsigned char c) {
+                  return static_cast<char>(toupper(c));
+              });
+
+    return tlds.find(tld) != tlds.end();
+}
+
+// Patikrina, ar tekstas nurodytoje pozicijoje prasideda
+// konkrečiu prefiksu, neatsižvelgiant į raidžių dydį.
+bool startsWithIgnoreCase(const string& text, size_t position,
+                          const string& prefix) {
+    if (position + prefix.size() > text.size()) {
+        return false;
+    }
+
+    for (size_t i = 0; i < prefix.size(); ++i) {
+        unsigned char a = static_cast<unsigned char>(text[position + i]);
+        unsigned char b = static_cast<unsigned char>(prefix[i]);
+
+        if (tolower(a) != tolower(b)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Iš teksto išrenka URL adresus.
+vector<string> extractURLs(const string& text, const set<string>& tlds) {
+    vector<string> urls;
+    size_t position = 0;
+
+    while (position < text.size()) {
+        // URL pradžios negali būti žodžio ar kito domeno viduryje.
+        if (position > 0) {
+            unsigned char previous =
+                static_cast<unsigned char>(text[position - 1]);
+
+            if (isalnum(previous) || previous == '-' || previous == '.') {
+                ++position;
+                continue;
+            }
+        }
+
+        bool hasScheme =
+            startsWithIgnoreCase(text, position, "https://") ||
+            startsWithIgnoreCase(text, position, "http://");
+
+        bool hasWWW = startsWithIgnoreCase(text, position, "www.");
+
+        // Surandame galimą URL pradžią.
+        bool possibleURL = hasScheme || hasWWW;
+
+        // Be prefikso taip pat tikriname domenus, pvz., vu.lt.
+        if (!possibleURL &&
+            (isalpha(static_cast<unsigned char>(text[position])) ||
+             isdigit(static_cast<unsigned char>(text[position])))) {
+            possibleURL = true;
+        }
+
+        if (!possibleURL) {
+            ++position;
+            continue;
+        }
+
+        // Skaitome iki tarpo arba simbolio, kuris negali būti URL dalis.
+        size_t end = position;
+
+        while (end < text.size()) {
+            unsigned char c = static_cast<unsigned char>(text[end]);
+
+            if (isspace(c) || c == '<' || c == '>' ||
+                c == '"' || c == '\'') {
+                break;
+            }
+
+            ++end;
+        }
+
+        string candidate = text.substr(position, end - position);
+
+        // Pašaliname skyrybos ženklus, kurie dažnai eina po URL sakinyje.
+        while (!candidate.empty()) {
+            char last = candidate.back();
+
+            if (last == '.' || last == ',' || last == '!' ||
+                last == '?' || last == ';' || last == ':' ||
+                last == ')' || last == ']' || last == '}') {
+                candidate.pop_back();
+            }
+            else {
+                break;
+            }
+        }
+
+        // Išskiriame domeno dalį.
+        size_t hostStart = 0;
+
+        if (startsWithIgnoreCase(candidate, 0, "https://")) {
+            hostStart = 8;
+        }
+        else if (startsWithIgnoreCase(candidate, 0, "http://")) {
+            hostStart = 7;
+        }
+
+        size_t hostEnd = candidate.find_first_of("/?#", hostStart);
+
+        if (hostEnd == string::npos) {
+            hostEnd = candidate.size();
+        }
+
+        string host = candidate.substr(hostStart, hostEnd - hostStart);
+
+        // Jei domenas tinkamas, išsaugome visą URL.
+        if (!candidate.empty() && isValidDomain(host, tlds)) {
+            urls.push_back(candidate);
+            position += candidate.size();
+        }
+        else {
+            ++position;
+        }
+    }
+
+    return urls;
 }
 
 int main() {
@@ -324,6 +545,68 @@ int main() {
              << crossReferenceFileName << ".\n";
         return 1;
     }
+
+    // 3 punktas: URL adresu paieška tekste.
+
+    const string urlInputFileName = "tekstas_url.txt";
+    const string tldFileName = "tld_list.txt";
+    const string urlOutputFileName = "url_adresai.txt";
+
+    // Įkeliame galiojančių TLD galūnių sąrašą.
+    set<string> tlds = loadTLDs(tldFileName);
+
+    if (tlds.empty()) {
+        cerr << "Nepavyko įkelti TLD sąrašo arba jis yra tuščias.\n";
+        return 1;
+    }
+
+    // Nuskaitome tekstą, kuriame ieškosime URL adresų.
+    ifstream urlInput(urlInputFileName, ios::binary);
+
+    if (!urlInput) {
+        cerr << "Nepavyko atidaryti failo: "
+             << urlInputFileName << '\n';
+        return 1;
+    }
+
+    string urlText((istreambuf_iterator<char>(urlInput)),
+                   istreambuf_iterator<char>());
+
+    urlInput.close();
+
+    if (urlText.empty()) {
+        cerr << "Failas " << urlInputFileName << " yra tuščias.\n";
+        return 1;
+    }
+
+    // Atliekame URL paiešką.
+    vector<string> urls = extractURLs(urlText, tlds);
+
+    // Išsaugome rastus adresus atskirame faile.
+    ofstream urlOutput(urlOutputFileName, ios::binary);
+
+    if (!urlOutput) {
+        cerr << "Nepavyko sukurti failo: "
+             << urlOutputFileName << '\n';
+        return 1;
+    }
+
+    for (const string& url : urls) {
+        urlOutput << url << '\n';
+    }
+
+    urlOutput.close();
+
+    if (!urlOutput) {
+        cerr << "Įvyko klaida įrašant URL adresus į failą "
+             << urlOutputFileName << ".\n";
+        return 1;
+    }
+
+    cout << "\nURL adresų paieška baigta.\n";
+    cout << "Aptikta URL adresų: " << urls.size() << '\n';
+    cout << "URL adresų sąrašas išsaugotas faile: "
+         << urlOutputFileName << '\n';
 
     cout << "\nŽodžių analizė baigta.\n";
     cout << "Iš viso skirtingų žodžių: " << wordCounts.size() << '\n';
