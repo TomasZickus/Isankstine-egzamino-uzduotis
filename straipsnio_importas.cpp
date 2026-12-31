@@ -482,8 +482,6 @@ int main() {
         return 1;
     }
 
-    output << "LIETUVOS ISTORIJA\n\n";
-
     extractArticle(blocks, output);
 
     output.close();
