@@ -1,0 +1,13 @@
+Internetas leidžia žmonėms greitai pasiekti informaciją, bendrauti, mokytis ir naudotis įvairiomis paslaugomis. Kiekviena interneto svetainė turi savo adresą, pagal kurį naršyklė gali ją surasti. Pavyzdžiui, vienas geriausiai žinomų informacijos šaltinių yra https://en.wikipedia.org/wiki/List_of_internet_top-level_domains.
+
+Interneto adresai gali būti pateikiami skirtingais būdais. Dažnai jie prasideda HTTPS protokolu, pavyzdžiui, https://www.google.com arba https://www.vu.lt/. Senesnėse svetainėse dar galima aptikti HTTP adresų, tokių kaip http://example.org/page.
+
+Kartais adresai pateikiami ir be protokolo. Pavyzdžiui, vartotojas gali matyti www.wikipedia.org, www.youtube.com arba tiesiog vu.lt. Kai kuriais atvejais naudojamas ir trumpesnis domeno pavadinimas, pavyzdžiui, example.lt.
+
+Interneto adresas gali turėti ne tik domeną, bet ir papildomą kelią iki konkretaus puslapio. Pavyzdžiui, https://www.example.com/news/article arba https://en.wikipedia.org/wiki/Internet nurodo konkrečius svetainės puslapius. Adrese taip pat gali būti papildomų parametrų, kaip https://example.com/search?q=internet&page=2.
+
+Informacijos apie interneto domenus galima rasti ir oficialiuose šaltiniuose. Pavyzdžiui, https://data.iana.org/TLD/tlds-alpha-by-domain.txt pateikia aukščiausio lygio domenų sąrašą. Kitas galimas adresas yra https://sub.example.com/page, kuriame naudojamas papildomas subdomenas.
+
+Trumpesnės nuorodos taip pat dažnai naudojamos internete. Pavyzdžiui, galima sutikti adresus kaip www.example.lt, example.com arba saitas.xyz. Nors jie atrodo trumpesni, tai taip pat yra interneto adresai.
+
+Interneto adresų atpažinimas yra naudingas ne tik naršyklėms, bet ir programoms, kurios analizuoja tekstus. Tokios programos gali automatiškai surasti tekste esančias nuorodas ir pateikti jas atskirame sąraše.
