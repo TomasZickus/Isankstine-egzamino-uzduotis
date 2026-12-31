@@ -394,7 +394,7 @@ int main() {
 
     const string inputFileName = "tekstas.txt";
     const string outputFileName = "zodziu_dazniai.txt";
-    const string crossReferenceFileName = "cross-reference.txt";
+    const string crossReferenceFileName = "cross_reference.txt";
 
     ifstream input(inputFileName, ios::binary);
 
